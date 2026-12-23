@@ -1,0 +1,13 @@
+services:
+  api:
+    image: weather-api-proxy:local
+    build: .
+    ports:
+      - '127.0.0.1:${PORT:-3000}:3000'
+    environment:
+      - CACHE_TTL_SECONDS
+      - CACHE_MAX_ENTRIES
+      - RATE_LIMIT
+      - UPSTREAM_TIMEOUT_MS
+      - LOG_LEVEL
+      - CORS_ORIGIN
