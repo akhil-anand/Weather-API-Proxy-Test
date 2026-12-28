@@ -142,3 +142,51 @@ test('unexpected errors are sanitized or delegated after headers', () => {
     },
   )
 })
+
+test('backoff, isolation and a single half-open probe', async () => {
+  const { resilientFetch } = await import('../src/modules/weather/resilience.js')
+  let now = 0,
+    calls = 0,
+    release
+  const waits = []
+  const load = resilientFetch(
+    async (url) => {
+      calls++
+      if (url.hostname === 'other.test') return new Response()
+      if (now)
+        return new Promise((resolve) => {
+          release = resolve
+        })
+      return new Response('', { status: 502 })
+    },
+    () => now,
+    async (ms) => waits.push(ms),
+  )
+  const run = (host = 'example.test') =>
+    load(new URL('https://' + host), { signal: new AbortController().signal })
+  for (let i = 0; i < 3; i++) assert.equal((await run()).status, 502)
+  assert.deepEqual(waits, [50, 100, 50, 100, 50, 100])
+  await assert.rejects(run(), { status: 503 })
+  assert.equal(calls, 9)
+  assert.ok((await run('other.test')).ok)
+  now = 15001
+  const probe = run()
+  await assert.rejects(run(), { status: 503 })
+  release(new Response())
+  assert.ok((await probe).ok)
+})
+
+test('one saturated host leaves capacity for another provider', async () => {
+  const { resilientFetch } = await import('../src/modules/weather/resilience.js')
+  let release
+  const blocked = new Promise((resolve) => {
+    release = resolve
+  })
+  const load = resilientFetch((url) => (url.hostname === 'slow.test' ? blocked : new Response()))
+  const slow = () => load(new URL('https://slow.test'), {})
+  const requests = Array.from({ length: 32 }, slow)
+  await assert.rejects(slow(), { status: 503 })
+  assert.ok((await load(new URL('https://other.test'), {})).ok)
+  release(new Response())
+  await Promise.all(requests)
+})

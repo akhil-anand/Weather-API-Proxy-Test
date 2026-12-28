@@ -1,3 +1,4 @@
+import { resilientFetch } from './modules/weather/resilience.js'
 import express from 'express'
 import cors from 'cors'
 import helmet from 'helmet'
@@ -37,7 +38,7 @@ export function createApp(env, { fetcher = fetch, now = Date.now } = {}) {
     legacyHeaders: false,
     message: { error: 'Too many requests' },
   })
-  const load = weatherRepository(fetcher, env.UPSTREAM_TIMEOUT_MS)
+  const load = weatherRepository(resilientFetch(fetcher, now), env.UPSTREAM_TIMEOUT_MS)
   app.get('/weather', limiter, weatherController(weatherService(load, createCache(env, now))))
   app.use((req, res) => res.status(404).json({ error: 'Route not found' }))
   app.use(errors)
