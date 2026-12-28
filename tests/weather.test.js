@@ -190,3 +190,41 @@ test('one saturated host leaves capacity for another provider', async () => {
   release(new Response())
   await Promise.all(requests)
 })
+
+test('stale reads share one background refresh and expire on failure', async () => {
+  let now = 0,
+    calls = 0
+  const refresh = Promise.withResolvers()
+  const cache = createCache(
+    { CACHE_TTL_SECONDS: 1, CACHE_STALE_SECONDS: 2, CACHE_MAX_ENTRIES: 2 },
+    () => now,
+  )
+  const service = weatherService(() => (++calls === 1 ? forecast : refresh.promise), cache)
+  const input = { city: 'Rome' }
+  await service(input)
+  now = 1000
+  assert.equal((await service(input)).status, 'STALE')
+  assert.equal((await service(input)).status, 'STALE')
+  assert.equal(calls, 2)
+  refresh.reject(Error('offline'))
+  await new Promise((resolve) => setImmediate(resolve))
+  now = 3000
+  await assert.rejects(service(input), /offline/)
+})
+
+test('a completed background refresh replaces the stale forecast', async () => {
+  let now = 0,
+    temperature = 10
+  const cache = createCache(
+    { CACHE_TTL_SECONDS: 1, CACHE_STALE_SECONDS: 2, CACHE_MAX_ENTRIES: 2 },
+    () => now,
+  )
+  const service = weatherService(async () => ({ temperature }), cache)
+  const input = { city: 'Rome' }
+  await service(input)
+  now = 1500
+  temperature = 20
+  assert.deepEqual(await service(input), { status: 'STALE', data: { temperature: 10 } })
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(await service(input), { status: 'HIT', data: { temperature: 20 } })
+})

@@ -42,7 +42,7 @@ export const spec = swaggerJsdoc({
  *         description: Current weather
  *         headers:
  *           X-Cache:
- *             schema: {type: string, enum: [HIT, MISS, SHARED]}
+ *             schema: {type: string, enum: [HIT, MISS, SHARED, STALE]}
  *         content:
  *           application/json:
  *             example:

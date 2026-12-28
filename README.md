@@ -199,3 +199,13 @@ flowchart LR
 The service shares identical pending requests and admits up to 50 distinct loads. Each upstream origin has a separate 32-request limit and circuit breaker. Network failures and 5xx responses permit two retries after 50 ms and 100 ms within the original timeout. A 429 returns immediately.
 
 After three consecutive exhausted calls, that origin returns 503 for 15 seconds. A single probe tests recovery. Cached forecasts remain available. These limits apply per process and retries can increase upstream traffic.
+
+## Stale-while-revalidate
+
+```mermaid
+flowchart LR
+  ExpiredEntry --> StaleResponse
+  ExpiredEntry --> SharedRefresh --> FreshEntry
+```
+
+Set `CACHE_STALE_SECONDS=60` to serve a cached forecast for up to one additional minute after its normal TTL. The default is zero. A stale response carries `X-Cache: STALE`. Simultaneous requests share one background refresh. Failure never extends the deadline. Beyond the stale window callers wait for fresh data or receive an upstream error.
